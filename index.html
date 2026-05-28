@@ -1,0 +1,2642 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GEOSOL - Monitoramento de Sondas</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --background: oklch(0.97 0.01 250);
+      --foreground: oklch(0.25 0.05 250);
+      --card: oklch(1 0 0);
+      --card-foreground: oklch(0.25 0.05 250);
+      --primary: oklch(0.48 0.2 250);
+      --primary-foreground: oklch(0.99 0 0);
+      --secondary: oklch(0.94 0.02 250);
+      --secondary-foreground: oklch(0.25 0.05 250);
+      --muted: oklch(0.92 0.02 250);
+      --muted-foreground: oklch(0.5 0.03 250);
+      --accent: oklch(0.55 0.22 25);
+      --accent-foreground: oklch(0.99 0 0);
+      --border: oklch(0.88 0.02 250);
+      --sidebar: oklch(0.42 0.18 250);
+      --sidebar-foreground: oklch(0.99 0 0);
+      --sidebar-accent: oklch(0.52 0.2 250);
+      --success: oklch(0.6 0.18 145);
+      --warning: oklch(0.7 0.16 80);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      min-height: 100vh;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Layout */
+    .app-container {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 80px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      box-shadow: 4px 0 20px rgba(0,0,0,0.1);
+    }
+
+    .sidebar-logo {
+      height: 80px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo-bars {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .logo-bar-1 {
+      width: 8px;
+      height: 32px;
+      background: var(--sidebar-foreground);
+      border-radius: 4px;
+    }
+
+    .logo-bar-2 {
+      width: 8px;
+      height: 24px;
+      background: var(--accent);
+      border-radius: 4px;
+    }
+
+    .logo-text {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--sidebar-foreground);
+      margin-top: 6px;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 24px 0;
+    }
+
+    .nav-item {
+      width: 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 12px 8px;
+      border-radius: 12px;
+      color: rgba(255,255,255,0.7);
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+      background: transparent;
+    }
+
+    .nav-item.active {
+      background: var(--sidebar-foreground);
+      color: var(--sidebar);
+    }
+
+    .nav-item:hover:not(.active) {
+      background: var(--sidebar-accent);
+      color: var(--sidebar-foreground);
+    }
+
+    .nav-item svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .nav-item span {
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .sidebar-status {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 24px 0;
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--success);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .status-text {
+      font-size: 10px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.8);
+    }
+
+    .clock {
+      text-align: center;
+    }
+
+    .clock-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--sidebar-foreground);
+    }
+
+    .clock-ping {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: rgba(255,255,255,0.6);
+    }
+
+    /* Main Content */
+    .main-content {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: var(--background);
+    }
+
+    /* Page visibility */
+    .page {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    
+    .page.active {
+      display: flex;
+    }
+    
+    /* Painel page needs overflow hidden for grid layout */
+    #page-painel {
+      overflow: hidden;
+    }
+
+    /* Header */
+    .header {
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+      padding: 12px 24px;
+    }
+
+    .header-content {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    .header p {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    .alert-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .alert-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .alert-btn .dot {
+      width: 8px;
+      height: 8px;
+      background: rgba(var(--accent), 0.5);
+      border-radius: 50%;
+    }
+
+    .alert-btn:hover .dot {
+      background: var(--accent);
+      animation: pulse 1s infinite;
+    }
+
+    /* Compact Stats Section */
+    .stats-section-compact {
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0,0,0,0.02);
+      padding: 12px 24px;
+    }
+
+    .stats-grid-compact {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .stat-card-compact {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid;
+      background: var(--card);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stat-card-primary { border-color: rgba(59, 130, 246, 0.2); }
+    .stat-card-success { border-color: rgba(34, 197, 94, 0.3); background: rgba(34, 197, 94, 0.05); }
+    .stat-card-accent { border-color: rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.05); }
+    .stat-card-muted { border-color: var(--border); }
+
+    .stat-icon-compact {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stat-icon-primary { background: rgba(59, 130, 246, 0.1); }
+    .stat-icon-success { background: rgba(34, 197, 94, 0.2); }
+    .stat-icon-accent { background: rgba(239, 68, 68, 0.2); }
+    .stat-icon-muted { background: var(--muted); }
+
+    .stat-icon-compact svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .stat-value-compact {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .stat-value-primary { color: var(--primary); }
+    .stat-value-success { color: var(--success); }
+    .stat-value-accent { color: var(--accent); }
+    .stat-value-muted { color: var(--muted-foreground); }
+
+    .stat-label-compact {
+      font-size: 10px;
+      color: var(--muted-foreground);
+    }
+
+    /* Compact Pracas Section */
+    .pracas-section-compact {
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.5);
+      padding: 12px 24px;
+    }
+
+    .pracas-header-compact {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .pracas-header-compact h2 {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .legend-dot-success { background: var(--success); }
+    .legend-dot-accent { background: var(--accent); }
+    .legend-dot-muted { background: var(--muted-foreground); opacity: 0.5; }
+
+    .pracas-grid-compact {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .praca-card-compact {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .praca-header-compact {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .praca-header-compact h3 {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--foreground);
+    }
+
+    .praca-badge-compact {
+      padding: 3px 10px;
+      border-radius: 16px;
+      background: rgba(59, 130, 246, 0.1);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .praca-probes-compact {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .probe-mini-compact {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid;
+    }
+
+    .probe-mini-operando {
+      border-color: rgba(34, 197, 94, 0.3);
+      background: rgba(34, 197, 94, 0.05);
+    }
+
+    .probe-mini-manutencao {
+      border-color: rgba(239, 68, 68, 0.3);
+      background: rgba(239, 68, 68, 0.05);
+    }
+
+    .probe-mini-ocioso {
+      border-color: var(--border);
+      background: rgba(0,0,0,0.03);
+    }
+
+    .probe-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .probe-dot-operando { background: var(--success); animation: pulse 2s infinite; }
+    .probe-dot-manutencao { background: var(--accent); }
+    .probe-dot-ocioso { background: var(--muted-foreground); opacity: 0.5; }
+
+    .probe-mini-id {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+      padding: 10px 24px;
+    }
+
+    .filter-count {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .filter-count strong {
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    /* Probes Grid */
+    .probes-section {
+      flex: 1;
+      overflow-y: auto;
+      background: rgba(0,0,0,0.02);
+      padding: 24px;
+    }
+
+    .probes-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 1200px) {
+      .probes-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 768px) {
+      .probes-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Probe Card */
+    .probe-card {
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      transition: all 0.2s;
+    }
+
+    .probe-card:hover {
+      border-color: rgba(59, 130, 246, 0.3);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    .probe-card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .probe-card-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .probe-id-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .probe-id-box-operando { background: rgba(34, 197, 94, 0.1); color: var(--success); }
+    .probe-id-box-manutencao { background: rgba(239, 68, 68, 0.1); color: var(--accent); }
+    .probe-id-box-ocioso { background: var(--muted); color: var(--muted-foreground); }
+
+    .probe-name {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--foreground);
+    }
+
+    .probe-type {
+      font-size: 11px;
+      color: var(--muted-foreground);
+    }
+
+    .probe-status-badge {
+      padding: 3px 10px;
+      border-radius: 16px;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .probe-status-badge-operando { background: rgba(34, 197, 94, 0.1); color: var(--success); }
+    .probe-status-badge-manutencao { background: rgba(239, 68, 68, 0.1); color: var(--accent); }
+    .probe-status-badge-ocioso { background: var(--muted); color: var(--muted-foreground); }
+
+    /* Metrics Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .metric-box {
+      padding: 8px;
+      border-radius: 6px;
+      background: rgba(59, 130, 246, 0.05);
+      text-align: center;
+    }
+
+    .metric-box-warning {
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    .metric-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .metric-value-warning {
+      color: var(--accent);
+    }
+
+    .metric-label {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+    }
+
+    /* Progress Bars */
+    .progress-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .progress-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .progress-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .progress-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .progress-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .progress-track {
+      height: 6px;
+      border-radius: 3px;
+      background: var(--secondary);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--primary);
+      transition: width 0.3s;
+    }
+
+    .progress-fill-warning {
+      background: var(--accent);
+    }
+
+    /* Alerts */
+    .probe-alert {
+      margin-top: 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      background: rgba(239, 68, 68, 0.05);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .probe-alert svg {
+      width: 14px;
+      height: 14px;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .probe-alert span {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    /* Footer */
+    .probe-footer {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .probe-footer-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+
+    .probe-footer-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    /* ============================================ */
+    /* HISTORY PAGE STYLES */
+    /* ============================================ */
+    
+    .history-header {
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .history-header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    .history-header p {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    .download-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border: none;
+      background: var(--primary);
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--primary-foreground);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .download-btn:hover {
+      opacity: 0.9;
+      transform: translateY(-1px);
+    }
+
+    .download-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .history-content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      min-height: 0;
+    }
+
+    /* Dashboard Stats */
+    .dashboard-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .dashboard-section h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--foreground);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dashboard-section h2 svg {
+      width: 20px;
+      height: 20px;
+      color: var(--primary);
+    }
+
+    .dashboard-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    
+    @media (max-width: 900px) {
+      .dashboard-stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .dashboard-stat-card {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,0.02);
+      text-align: center;
+    }
+
+    .dashboard-stat-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .dashboard-stat-label {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      margin-top: 2px;
+    }
+
+    .dashboard-stat-change {
+      font-size: 9px;
+      font-weight: 600;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .dashboard-stat-change.positive {
+      color: var(--success);
+    }
+
+    .dashboard-stat-change.negative {
+      color: var(--accent);
+    }
+
+    /* Charts placeholder */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-card {
+      padding: 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,0.02);
+    }
+
+    .chart-card h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--foreground);
+      margin-bottom: 12px;
+    }
+
+    .chart-placeholder {
+      height: 120px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 8px;
+    }
+
+    .chart-bar {
+      flex: 1;
+      background: var(--primary);
+      border-radius: 4px 4px 0 0;
+      opacity: 0.8;
+      transition: opacity 0.2s;
+    }
+
+    .chart-bar:hover {
+      opacity: 1;
+    }
+
+    /* Alerts History Table */
+    .alerts-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .alerts-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .alerts-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--foreground);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .alerts-header h2 svg {
+      width: 20px;
+      height: 20px;
+      color: var(--accent);
+    }
+
+    .alerts-count {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      padding: 4px 12px;
+      background: var(--muted);
+      border-radius: 20px;
+    }
+
+    .alerts-table {
+      width: 100%;
+    }
+
+    .alerts-table thead {
+      background: rgba(0,0,0,0.03);
+    }
+
+    .alerts-table th {
+      padding: 12px 16px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted-foreground);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .alerts-table td {
+      padding: 14px 16px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .alerts-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .alerts-table tr:hover {
+      background: rgba(0,0,0,0.02);
+    }
+
+    .alert-severity {
+      display: inline-flex;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .alert-severity.critico {
+      background: rgba(239, 68, 68, 0.1);
+      color: var(--accent);
+    }
+
+    .alert-severity.aviso {
+      background: rgba(234, 179, 8, 0.1);
+      color: var(--warning);
+    }
+
+    .alert-severity.info {
+      background: rgba(59, 130, 246, 0.1);
+      color: var(--primary);
+    }
+
+    .alert-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .alert-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .alert-status.resolvido .alert-status-dot {
+      background: var(--success);
+    }
+
+    .alert-status.pendente .alert-status-dot {
+      background: var(--warning);
+    }
+
+    .alert-status.ativo .alert-status-dot {
+      background: var(--accent);
+      animation: pulse 1s infinite;
+    }
+
+    .probe-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(59, 130, 246, 0.1);
+      color: var(--primary);
+    }
+
+    /* Alert Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+    }
+
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(239, 68, 68, 0.1);
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-content {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      max-width: 480px;
+      border-radius: 16px;
+      border: 2px solid var(--accent);
+      background: var(--card);
+      box-shadow: 0 25px 50px rgba(0,0,0,0.25);
+      overflow: hidden;
+      animation: slideUp 0.3s ease-out;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header {
+      padding: 20px;
+      background: var(--accent);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .modal-header-pattern {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(45deg, transparent 25%, rgba(255,255,255,0.1) 50%, transparent 75%);
+      background-size: 20px 20px;
+      animation: pulse 2s infinite;
+    }
+
+    .modal-header-content {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header-info {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .modal-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-icon svg {
+      width: 24px;
+      height: 24px;
+      color: var(--accent-foreground);
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent-foreground);
+    }
+
+    .modal-subtitle {
+      font-size: 13px;
+      color: rgba(255,255,255,0.8);
+    }
+
+    .modal-close {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.2);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-foreground);
+      transition: all 0.2s;
+    }
+
+    .modal-close:hover {
+      background: var(--accent-foreground);
+      color: var(--accent);
+    }
+
+    .modal-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-section {
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+      background: rgba(239, 68, 68, 0.05);
+    }
+
+    .modal-section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .modal-probe-info {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .modal-probe-id {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--accent);
+    }
+
+    .modal-probe-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    .modal-probe-location {
+      font-size: 13px;
+      color: var(--muted-foreground);
+    }
+
+    .modal-problem-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .modal-problem-desc {
+      font-size: 13px;
+      color: var(--muted-foreground);
+    }
+
+    .modal-values-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .modal-value-box {
+      padding: 14px;
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    .modal-value-box-accent {
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      background: rgba(239, 68, 68, 0.05);
+    }
+
+    .modal-value-box-muted {
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,0.02);
+    }
+
+    .modal-value-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .modal-value-label-accent { color: var(--accent); }
+    .modal-value-label-muted { color: var(--muted-foreground); }
+
+    .modal-value-number {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 26px;
+      font-weight: 900;
+    }
+
+    .modal-value-number-accent { color: var(--accent); }
+    .modal-value-number-muted { color: var(--muted-foreground); }
+
+    .modal-severity {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+      background: rgba(239, 68, 68, 0.05);
+    }
+
+    .modal-severity-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+    }
+
+    .modal-severity-badge {
+      padding: 6px 14px;
+      border-radius: 6px;
+      background: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--accent-foreground);
+      animation: pulse 1s infinite;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      padding-top: 6px;
+    }
+
+    .modal-btn {
+      flex: 1;
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+    }
+
+    .modal-btn-secondary {
+      background: var(--secondary);
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+
+    .modal-btn-secondary:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    .modal-btn-primary {
+      background: var(--accent);
+      color: var(--accent-foreground);
+    }
+
+    .modal-btn-primary:hover {
+      opacity: 0.9;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--secondary);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--primary);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: oklch(0.38 0.18 250);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div style="display: flex; flex-direction: column; align-items: center;">
+          <div class="logo-bars">
+            <div class="logo-bar-1"></div>
+            <div class="logo-bar-2"></div>
+          </div>
+          <span class="logo-text">GEOSOL</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" onclick="showPage('painel')" id="nav-painel">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+          </svg>
+          <span>Painel</span>
+        </button>
+        <button class="nav-item" onclick="showPage('historico')" id="nav-historico">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Historico</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-status">
+        <div class="status-indicator">
+          <div class="status-dot"></div>
+          <span class="status-text">Online</span>
+        </div>
+        <div class="clock">
+          <div class="clock-time" id="clock">--:--</div>
+          <div class="clock-ping" id="ping">--ms</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- ============================================ -->
+      <!-- PAINEL PAGE -->
+      <!-- ============================================ -->
+      <div class="page active" id="page-painel">
+        <!-- Header -->
+        <header class="header">
+          <div class="header-content">
+            <div>
+              <h1>Monitoramento de Sondas</h1>
+              <p>Visao geral da operacao em tempo real</p>
+            </div>
+            <button class="alert-btn" onclick="showAlertModal()">
+              <span class="dot" style="width: 8px; height: 8px; background: var(--accent); opacity: 0.5; border-radius: 50%;"></span>
+              <span>Simular Alerta</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Compact Stats Cards -->
+        <div class="stats-section-compact">
+          <div class="stats-grid-compact">
+            <div class="stat-card-compact stat-card-primary">
+              <div class="stat-icon-compact stat-icon-primary">
+                <svg fill="none" viewBox="0 0 24 24" stroke="var(--primary)" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h12M6 12h12M6 18h12" />
+                </svg>
+              </div>
+              <div>
+                <div class="stat-value-compact stat-value-primary">8</div>
+                <div class="stat-label-compact">Total Sondas</div>
+              </div>
+            </div>
+
+            <div class="stat-card-compact stat-card-success">
+              <div class="stat-icon-compact stat-icon-success">
+                <svg fill="none" viewBox="0 0 24 24" stroke="var(--success)" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <div>
+                <div class="stat-value-compact stat-value-success">5</div>
+                <div class="stat-label-compact">Operando</div>
+              </div>
+            </div>
+
+            <div class="stat-card-compact stat-card-accent">
+              <div class="stat-icon-compact stat-icon-accent">
+                <svg fill="none" viewBox="0 0 24 24" stroke="var(--accent)" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437l1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008z" />
+                </svg>
+              </div>
+              <div>
+                <div class="stat-value-compact stat-value-accent">2</div>
+                <div class="stat-label-compact">Manutencao</div>
+              </div>
+            </div>
+
+            <div class="stat-card-compact stat-card-muted">
+              <div class="stat-icon-compact stat-icon-muted">
+                <svg fill="none" viewBox="0 0 24 24" stroke="var(--muted-foreground)" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5" />
+                </svg>
+              </div>
+              <div>
+                <div class="stat-value-compact stat-value-muted">1</div>
+                <div class="stat-label-compact">Ocioso</div>
+              </div>
+            </div>
+
+            <div class="stat-card-compact stat-card-primary">
+              <div class="stat-icon-compact stat-icon-primary">
+                <svg fill="none" viewBox="0 0 24 24" stroke="var(--primary)" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+                </svg>
+              </div>
+              <div>
+                <div class="stat-value-compact stat-value-primary">1.510</div>
+                <div class="stat-label-compact">RPM Medio</div>
+              </div>
+            </div>
+
+            <div class="stat-card-compact stat-card-muted">
+              <div class="stat-icon-compact stat-icon-primary">
+                <svg fill="none" viewBox="0 0 24 24" stroke="var(--primary)" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 13.5L12 21m0 0l-7.5-7.5M12 21V3" />
+                </svg>
+              </div>
+              <div>
+                <div class="stat-value-compact" style="color: var(--foreground);">945m</div>
+                <div class="stat-label-compact">Total Perfurado</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Status by Praca -->
+        <div class="pracas-section-compact">
+          <div class="pracas-header-compact">
+            <h2>Status por Praca</h2>
+            <div class="legend">
+              <div class="legend-item">
+                <div class="legend-dot legend-dot-success"></div>
+                <span>Operando</span>
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot legend-dot-accent"></div>
+                <span>Manutencao</span>
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot legend-dot-muted"></div>
+                <span>Ocioso</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pracas-grid-compact">
+            <!-- Praca 1 -->
+            <div class="praca-card-compact">
+              <div class="praca-header-compact">
+                <h3>Praca 1</h3>
+                <span class="praca-badge-compact">3 sondas</span>
+              </div>
+              <div class="praca-probes-compact">
+                <div class="probe-mini-compact probe-mini-operando">
+                  <div class="probe-dot probe-dot-operando"></div>
+                  <span class="probe-mini-id">S01</span>
+                </div>
+                <div class="probe-mini-compact probe-mini-manutencao">
+                  <div class="probe-dot probe-dot-manutencao"></div>
+                  <span class="probe-mini-id">S03</span>
+                </div>
+                <div class="probe-mini-compact probe-mini-operando">
+                  <div class="probe-dot probe-dot-operando"></div>
+                  <span class="probe-mini-id">S05</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Praca 2 -->
+            <div class="praca-card-compact">
+              <div class="praca-header-compact">
+                <h3>Praca 2</h3>
+                <span class="praca-badge-compact">2 sondas</span>
+              </div>
+              <div class="praca-probes-compact">
+                <div class="probe-mini-compact probe-mini-operando">
+                  <div class="probe-dot probe-dot-operando"></div>
+                  <span class="probe-mini-id">S02</span>
+                </div>
+                <div class="probe-mini-compact probe-mini-ocioso">
+                  <div class="probe-dot probe-dot-ocioso"></div>
+                  <span class="probe-mini-id">S04</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Praca 3 -->
+            <div class="praca-card-compact">
+              <div class="praca-header-compact">
+                <h3>Praca 3</h3>
+                <span class="praca-badge-compact">3 sondas</span>
+              </div>
+              <div class="praca-probes-compact">
+                <div class="probe-mini-compact probe-mini-operando">
+                  <div class="probe-dot probe-dot-operando"></div>
+                  <span class="probe-mini-id">S06</span>
+                </div>
+                <div class="probe-mini-compact probe-mini-operando">
+                  <div class="probe-dot probe-dot-operando"></div>
+                  <span class="probe-mini-id">S07</span>
+                </div>
+                <div class="probe-mini-compact probe-mini-manutencao">
+                  <div class="probe-dot probe-dot-manutencao"></div>
+                  <span class="probe-mini-id">S08</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="filter-bar">
+          <div class="filter-count">
+            Exibindo <strong>8</strong> equipamentos
+          </div>
+        </div>
+
+        <!-- Probes Grid -->
+        <div class="probes-section">
+          <div class="probes-grid">
+            <!-- S01 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-operando">S01</div>
+                  <div>
+                    <div class="probe-name">SD-01</div>
+                    <div class="probe-type">Rotativa Hidraulica</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-operando">operando</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value">1.840</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">286</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">72</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">118.6</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value">82%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 82%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value">74%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 74%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value">68%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 68%; opacity: 0.5;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-alert">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                <span>Vedacao cilindro B: 42h</span>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">2.847h</span>
+              </div>
+            </div>
+
+            <!-- S02 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-operando">S02</div>
+                  <div>
+                    <div class="probe-name">SD-02</div>
+                    <div class="probe-type">Rotativa Diesel</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-operando">operando</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value">1.620</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">264</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">68</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">87.2</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value">71%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 71%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value">65%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 65%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value">54%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 54%; opacity: 0.5;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-alert">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                <span>Reaperto mastro: 104h</span>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">1.924h</span>
+              </div>
+            </div>
+
+            <!-- S03 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-manutencao">S03</div>
+                  <div>
+                    <div class="probe-name">SD-03</div>
+                    <div class="probe-type">Percussao RC</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-manutencao">manutencao</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value">980</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">198</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">58</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">54.1</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value">48%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 48%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value">52%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 52%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value">32%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 32%; opacity: 0.5;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-alert">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                <span>MANUTENCAO ATIVA — Motor</span>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">3.412h</span>
+              </div>
+            </div>
+
+            <!-- S04 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-ocioso">S04</div>
+                  <div>
+                    <div class="probe-name">SD-04</div>
+                    <div class="probe-type">Rotativa Hidraulica</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-ocioso">ocioso</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value" style="color: var(--muted-foreground);">0</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value" style="color: var(--muted-foreground);">0</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value" style="color: var(--muted-foreground);">32</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value" style="color: var(--muted-foreground);">145.3</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value" style="color: var(--muted-foreground);">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 0%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value" style="color: var(--muted-foreground);">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 0%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value" style="color: var(--muted-foreground);">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 0%; opacity: 0.5;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">988h</span>
+              </div>
+            </div>
+
+            <!-- S05 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-operando">S05</div>
+                  <div>
+                    <div class="probe-name">SD-05</div>
+                    <div class="probe-type">Diamante</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-operando">operando</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value">2.240</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">312</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box metric-box-warning">
+                  <div class="metric-value metric-value-warning">81</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">203.8</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value">94%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 94%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value">88%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 88%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value" style="color: var(--accent);">88%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill progress-fill-warning" style="width: 88%;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-alert">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                <span>Temperatura elevada — monitorar</span>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">4.201h</span>
+              </div>
+            </div>
+
+            <!-- S06 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-operando">S06</div>
+                  <div>
+                    <div class="probe-name">SD-06</div>
+                    <div class="probe-type">Rotativa Hidraulica</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-operando">operando</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value">1.720</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">275</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">70</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">95.4</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value">76%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 76%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value">70%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 70%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value">62%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 62%; opacity: 0.5;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-alert">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                <span>Troca de oleo: 156h</span>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">1.567h</span>
+              </div>
+            </div>
+
+            <!-- S07 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-operando">S07</div>
+                  <div>
+                    <div class="probe-name">SD-07</div>
+                    <div class="probe-type">Percussao RC</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-operando">operando</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value">1.150</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">225</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">64</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">72.8</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value">58%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 58%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value">58%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 58%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value">45%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 45%; opacity: 0.5;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">2.234h</span>
+              </div>
+            </div>
+
+            <!-- S08 -->
+            <div class="probe-card">
+              <div class="probe-card-header">
+                <div class="probe-card-info">
+                  <div class="probe-id-box probe-id-box-manutencao">S08</div>
+                  <div>
+                    <div class="probe-name">SD-08</div>
+                    <div class="probe-type">Diamante</div>
+                  </div>
+                </div>
+                <span class="probe-status-badge probe-status-badge-manutencao">manutencao</span>
+              </div>
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <div class="metric-value">1.980</div>
+                  <div class="metric-label">RPM</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">298</div>
+                  <div class="metric-label">BAR</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">76</div>
+                  <div class="metric-label">C</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-value">168.2</div>
+                  <div class="metric-label">M</div>
+                </div>
+              </div>
+              <div class="progress-bars">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Torque</span>
+                    <span class="progress-value">86%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 86%;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Pressao Ar</span>
+                    <span class="progress-value">82%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width: 82%; opacity: 0.7;"></div>
+                  </div>
+                </div>
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">Vibracao</span>
+                    <span class="progress-value" style="color: var(--accent);">78%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill progress-fill-warning" style="width: 78%;"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="probe-alert">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                <span>MANUTENCAO ATIVA — Coroa diamantada</span>
+              </div>
+              <div class="probe-footer">
+                <span class="probe-footer-label">Horimetro</span>
+                <span class="probe-footer-value">3.856h</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================ -->
+      <!-- HISTORICO PAGE -->
+      <!-- ============================================ -->
+      <div class="page" id="page-historico">
+        <header class="history-header">
+          <div>
+            <h1>Historico de Operacoes</h1>
+            <p>Dashboard e registro de alertas das sondas</p>
+          </div>
+          <button class="download-btn" onclick="downloadReport()">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+            </svg>
+            Baixar Relatorio PDF
+          </button>
+        </header>
+
+        <div class="history-content">
+          <!-- Dashboard Section -->
+          <div class="dashboard-section">
+            <h2>
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+              </svg>
+              Resumo Geral da Operacao
+            </h2>
+            
+            <div class="dashboard-stats-grid">
+              <div class="dashboard-stat-card">
+                <div class="dashboard-stat-value">945m</div>
+                <div class="dashboard-stat-label">Total Perfurado</div>
+                <div class="dashboard-stat-change positive">
+                  <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" />
+                  </svg>
+                  +12.5% vs mes anterior
+                </div>
+              </div>
+              <div class="dashboard-stat-card">
+                <div class="dashboard-stat-value">21.029h</div>
+                <div class="dashboard-stat-label">Horas Totais de Operacao</div>
+                <div class="dashboard-stat-change positive">
+                  <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" />
+                  </svg>
+                  +8.3% vs mes anterior
+                </div>
+              </div>
+              <div class="dashboard-stat-card">
+                <div class="dashboard-stat-value">62.5%</div>
+                <div class="dashboard-stat-label">Taxa de Disponibilidade</div>
+                <div class="dashboard-stat-change negative">
+                  <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                  </svg>
+                  -5.2% vs mes anterior
+                </div>
+              </div>
+              <div class="dashboard-stat-card">
+                <div class="dashboard-stat-value">47</div>
+                <div class="dashboard-stat-label">Alertas no Periodo</div>
+                <div class="dashboard-stat-change negative">
+                  <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" />
+                  </svg>
+                  +15 alertas
+                </div>
+              </div>
+            </div>
+
+            <div class="charts-grid">
+              <div class="chart-card">
+                <h3>Metros Perfurados por Semana</h3>
+                <div class="chart-placeholder">
+                  <div class="chart-bar" style="height: 65%;"></div>
+                  <div class="chart-bar" style="height: 80%;"></div>
+                  <div class="chart-bar" style="height: 55%;"></div>
+                  <div class="chart-bar" style="height: 90%;"></div>
+                  <div class="chart-bar" style="height: 75%;"></div>
+                  <div class="chart-bar" style="height: 85%;"></div>
+                  <div class="chart-bar" style="height: 70%;"></div>
+                  <div class="chart-bar" style="height: 95%;"></div>
+                </div>
+              </div>
+              <div class="chart-card">
+                <h3>Status das Sondas (Ultimos 30 dias)</h3>
+                <div class="chart-placeholder">
+                  <div class="chart-bar" style="height: 70%; background: var(--success);"></div>
+                  <div class="chart-bar" style="height: 85%; background: var(--success);"></div>
+                  <div class="chart-bar" style="height: 60%; background: var(--success);"></div>
+                  <div class="chart-bar" style="height: 40%; background: var(--accent);"></div>
+                  <div class="chart-bar" style="height: 75%; background: var(--success);"></div>
+                  <div class="chart-bar" style="height: 90%; background: var(--success);"></div>
+                  <div class="chart-bar" style="height: 55%; background: var(--warning);"></div>
+                  <div class="chart-bar" style="height: 45%; background: var(--accent);"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Alerts History Section -->
+          <div class="alerts-section">
+            <div class="alerts-header">
+              <h2>
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+                Historico de Alertas
+              </h2>
+              <span class="alerts-count">47 alertas registrados</span>
+            </div>
+            <table class="alerts-table">
+              <thead>
+                <tr>
+                  <th>Data/Hora</th>
+                  <th>Sonda</th>
+                  <th>Tipo de Alerta</th>
+                  <th>Descricao</th>
+                  <th>Severidade</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">28/05/2026 14:32</td>
+                  <td><span class="probe-tag">S05</span></td>
+                  <td>Temperatura</td>
+                  <td>Temperatura elevada - monitorar</td>
+                  <td><span class="alert-severity aviso">Aviso</span></td>
+                  <td><span class="alert-status ativo"><span class="alert-status-dot"></span>Ativo</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">28/05/2026 11:15</td>
+                  <td><span class="probe-tag">S03</span></td>
+                  <td>Manutencao</td>
+                  <td>MANUTENCAO ATIVA — Motor</td>
+                  <td><span class="alert-severity critico">Critico</span></td>
+                  <td><span class="alert-status ativo"><span class="alert-status-dot"></span>Ativo</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">28/05/2026 09:48</td>
+                  <td><span class="probe-tag">S08</span></td>
+                  <td>Manutencao</td>
+                  <td>MANUTENCAO ATIVA — Coroa diamantada</td>
+                  <td><span class="alert-severity critico">Critico</span></td>
+                  <td><span class="alert-status ativo"><span class="alert-status-dot"></span>Ativo</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">27/05/2026 16:22</td>
+                  <td><span class="probe-tag">S01</span></td>
+                  <td>Preventiva</td>
+                  <td>Vedacao cilindro B: 42h restantes</td>
+                  <td><span class="alert-severity info">Info</span></td>
+                  <td><span class="alert-status pendente"><span class="alert-status-dot"></span>Pendente</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">27/05/2026 14:05</td>
+                  <td><span class="probe-tag">S02</span></td>
+                  <td>Preventiva</td>
+                  <td>Reaperto mastro: 104h restantes</td>
+                  <td><span class="alert-severity info">Info</span></td>
+                  <td><span class="alert-status pendente"><span class="alert-status-dot"></span>Pendente</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">27/05/2026 08:30</td>
+                  <td><span class="probe-tag">S06</span></td>
+                  <td>Preventiva</td>
+                  <td>Troca de oleo: 156h restantes</td>
+                  <td><span class="alert-severity info">Info</span></td>
+                  <td><span class="alert-status pendente"><span class="alert-status-dot"></span>Pendente</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">26/05/2026 18:45</td>
+                  <td><span class="probe-tag">S07</span></td>
+                  <td>Vibracao</td>
+                  <td>Vibracao acima do normal detectada</td>
+                  <td><span class="alert-severity aviso">Aviso</span></td>
+                  <td><span class="alert-status resolvido"><span class="alert-status-dot"></span>Resolvido</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">26/05/2026 10:12</td>
+                  <td><span class="probe-tag">S04</span></td>
+                  <td>Ociosidade</td>
+                  <td>Sonda ociosa por mais de 24h</td>
+                  <td><span class="alert-severity info">Info</span></td>
+                  <td><span class="alert-status resolvido"><span class="alert-status-dot"></span>Resolvido</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">25/05/2026 22:30</td>
+                  <td><span class="probe-tag">S05</span></td>
+                  <td>Temperatura</td>
+                  <td>Temperatura critica atingida - 95C</td>
+                  <td><span class="alert-severity critico">Critico</span></td>
+                  <td><span class="alert-status resolvido"><span class="alert-status-dot"></span>Resolvido</span></td>
+                </tr>
+                <tr>
+                  <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px;">25/05/2026 15:18</td>
+                  <td><span class="probe-tag">S01</span></td>
+                  <td>Pressao</td>
+                  <td>Queda de pressao hidraulica</td>
+                  <td><span class="alert-severity aviso">Aviso</span></td>
+                  <td><span class="alert-status resolvido"><span class="alert-status-dot"></span>Resolvido</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Alert Modal -->
+  <div class="modal-overlay" id="alertModal">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-header-pattern"></div>
+        <div class="modal-header-content">
+          <div class="modal-header-info">
+            <div class="modal-icon">
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+              </svg>
+            </div>
+            <div>
+              <div class="modal-title">Alerta Critico</div>
+              <div class="modal-subtitle">Acao imediata requerida</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="modal-section">
+          <div class="modal-section-label">Sonda Afetada</div>
+          <div class="modal-probe-info">
+            <div class="modal-probe-id">S05</div>
+            <div>
+              <div class="modal-probe-name">SD-07</div>
+              <div class="modal-probe-location">Praca 1 — Setor Norte</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-section">
+          <div class="modal-section-label">Problema Detectado</div>
+          <div class="modal-problem-title">TEMPERATURA CRITICA</div>
+          <p class="modal-problem-desc">Temperatura do motor atingiu 95C - Risco de superaquecimento iminente!</p>
+        </div>
+        <div class="modal-values-grid">
+          <div class="modal-value-box modal-value-box-accent">
+            <div class="modal-value-label modal-value-label-accent">Valor Atual</div>
+            <div class="modal-value-number modal-value-number-accent">95°C</div>
+          </div>
+          <div class="modal-value-box modal-value-box-muted">
+            <div class="modal-value-label modal-value-label-muted">Limite Seguro</div>
+            <div class="modal-value-number modal-value-number-muted">85°C</div>
+          </div>
+        </div>
+        <div class="modal-severity">
+          <span class="modal-severity-label">Nivel de Severidade:</span>
+          <span class="modal-severity-badge">CRITICO</span>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-btn modal-btn-primary" onclick="acknowledgeAlert()">Reconhecer Alerta</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Clock
+    function updateClock() {
+      const now = new Date();
+      const h = String(now.getHours()).padStart(2, '0');
+      const m = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('clock').textContent = `${h}:${m}`;
+      document.getElementById('ping').textContent = `${Math.round(18 + Math.random() * 28)}ms`;
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // Page Navigation
+    function showPage(pageName) {
+      // Hide all pages
+      document.querySelectorAll('.page').forEach(page => {
+        page.classList.remove('active');
+      });
+      
+      // Remove active from all nav items
+      document.querySelectorAll('.nav-item').forEach(item => {
+        item.classList.remove('active');
+      });
+      
+      // Show selected page
+      document.getElementById('page-' + pageName).classList.add('active');
+      document.getElementById('nav-' + pageName).classList.add('active');
+    }
+
+    // Alert Modal
+    function showAlertModal() {
+      document.getElementById('alertModal').classList.add('show');
+      playAlarmSound();
+    }
+
+    function closeAlertModal() {
+      document.getElementById('alertModal').classList.remove('show');
+    }
+
+    function acknowledgeAlert() {
+      // Close the alert modal
+      closeAlertModal();
+      
+      // Show confirmation message
+      showConfirmation();
+    }
+
+    function showConfirmation() {
+      // Create confirmation element
+      const confirmation = document.createElement('div');
+      confirmation.id = 'alertConfirmation';
+      confirmation.style.cssText = `
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 60;
+        background: var(--card);
+        border: 2px solid var(--success);
+        border-radius: 16px;
+        padding: 32px;
+        box-shadow: 0 25px 50px rgba(0,0,0,0.25);
+        text-align: center;
+        animation: slideUp 0.3s ease-out;
+      `;
+      
+      confirmation.innerHTML = `
+        <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(34, 197, 94, 0.1); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
+          <svg width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="var(--success)" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <div style="font-size: 18px; font-weight: 700; color: var(--foreground); margin-bottom: 8px;">Alerta Reconhecido</div>
+        <div style="font-size: 14px; color: var(--muted-foreground);">O alerta foi registrado com sucesso.</div>
+      `;
+      
+      // Create backdrop
+      const backdrop = document.createElement('div');
+      backdrop.id = 'confirmationBackdrop';
+      backdrop.style.cssText = `
+        position: fixed;
+        inset: 0;
+        z-index: 55;
+        background: rgba(34, 197, 94, 0.1);
+        backdrop-filter: blur(4px);
+      `;
+      
+      document.body.appendChild(backdrop);
+      document.body.appendChild(confirmation);
+      
+      // Auto close after 2 seconds
+      setTimeout(() => {
+        const conf = document.getElementById('alertConfirmation');
+        const back = document.getElementById('confirmationBackdrop');
+        if (conf) conf.remove();
+        if (back) back.remove();
+      }, 2000);
+    }
+
+    function playAlarmSound() {
+      try {
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        
+        oscillator.type = 'sawtooth';
+        gainNode.gain.setValueAtTime(0.25, audioContext.currentTime);
+        
+        const startTime = audioContext.currentTime;
+        for (let i = 0; i < 6; i++) {
+          oscillator.frequency.setValueAtTime(600, startTime + i * 0.4);
+          oscillator.frequency.linearRampToValueAtTime(900, startTime + i * 0.4 + 0.2);
+          oscillator.frequency.linearRampToValueAtTime(600, startTime + i * 0.4 + 0.4);
+        }
+        
+        gainNode.gain.setValueAtTime(0.25, startTime);
+        gainNode.gain.linearRampToValueAtTime(0, startTime + 2.4);
+        
+        oscillator.start(startTime);
+        oscillator.stop(startTime + 2.5);
+      } catch (e) {
+        // Audio not available
+      }
+    }
+
+    // Download Report
+    function downloadReport() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      
+      // Title
+      doc.setFontSize(20);
+      doc.text('GEOSOL - Relatorio de Operacoes', 20, 20);
+      
+      // Date
+      doc.setFontSize(12);
+      const now = new Date();
+      doc.text(`Data de geracao: ${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR')}`, 20, 35);
+      
+      // Save the PDF
+      doc.save('relatorio-geosol.pdf');
+    }
+
+    // Random Data Update
+    function randomVariation(value, minVariation, maxVariation) {
+      const variation = minVariation + Math.random() * (maxVariation - minVariation);
+      const sign = Math.random() > 0.5 ? 1 : -1;
+      return value + (sign * variation);
+    }
+
+    function updateProbeData() {
+      const probeCards = document.querySelectorAll('.probe-card');
+      
+      probeCards.forEach((card, index) => {
+        const statusBadge = card.querySelector('.probe-status-badge');
+        const isOperando = statusBadge && statusBadge.classList.contains('probe-status-badge-operando');
+        const isManutencao = statusBadge && statusBadge.classList.contains('probe-status-badge-manutencao');
+        const isOcioso = statusBadge && statusBadge.classList.contains('probe-status-badge-ocioso');
+        
+        const metricValues = card.querySelectorAll('.metric-value');
+        const progressValues = card.querySelectorAll('.progress-value');
+        const progressFills = card.querySelectorAll('.progress-fill');
+        
+        if (isOperando) {
+          // Update RPM (index 0)
+          if (metricValues[0]) {
+            const baseRPM = 1500 + (index * 200);
+            const newRPM = Math.round(randomVariation(baseRPM, 10, 50));
+            metricValues[0].textContent = newRPM.toLocaleString('pt-BR');
+          }
+          
+          // Update BAR (index 1)
+          if (metricValues[1]) {
+            const baseBAR = 250 + (index * 20);
+            const newBAR = Math.round(randomVariation(baseBAR, 2, 8));
+            metricValues[1].textContent = newBAR;
+          }
+          
+          // Update Temp C (index 2)
+          if (metricValues[2]) {
+            const baseTemp = 65 + (index * 3);
+            const newTemp = Math.round(randomVariation(baseTemp, 1, 3));
+            metricValues[2].textContent = newTemp;
+          }
+          
+          // Update Depth M (index 3)
+          if (metricValues[3]) {
+            const baseDepth = 100 + (index * 25);
+            const newDepth = randomVariation(baseDepth, 0.1, 0.5).toFixed(1);
+            metricValues[3].textContent = newDepth;
+          }
+          
+          // Update progress bars
+          progressValues.forEach((pv, i) => {
+            const basePercent = 60 + Math.random() * 30;
+            const newPercent = Math.round(randomVariation(basePercent, 1, 3));
+            pv.textContent = Math.min(100, Math.max(0, newPercent)) + '%';
+          });
+          
+          progressFills.forEach((pf, i) => {
+            const currentWidth = parseFloat(pf.style.width) || 50;
+            const newWidth = Math.min(100, Math.max(10, currentWidth + (Math.random() - 0.5) * 4));
+            pf.style.width = newWidth + '%';
+          });
+        } else if (isManutencao) {
+          // Manutencao - valores baixos mas variaveis
+          if (metricValues[0]) {
+            const newRPM = Math.round(randomVariation(500, 5, 20));
+            metricValues[0].textContent = newRPM;
+          }
+          if (metricValues[1]) {
+            const newBAR = Math.round(randomVariation(150, 2, 5));
+            metricValues[1].textContent = newBAR;
+          }
+          if (metricValues[2]) {
+            const newTemp = Math.round(randomVariation(45, 1, 2));
+            metricValues[2].textContent = newTemp;
+          }
+        } else if (isOcioso) {
+          // Ocioso - valores proximos a zero com pequena variacao
+          if (metricValues[2]) {
+            const newTemp = Math.round(randomVariation(32, 0.5, 1));
+            metricValues[2].textContent = newTemp;
+          }
+        }
+      });
+    }
+
+    // Update data every 1.5 seconds
+    setInterval(updateProbeData, 1500);
+  </script>
+</body>
+</html>
